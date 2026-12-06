@@ -68,6 +68,11 @@ the vendor's tool does and for the same reason — the level the mouse reports
 while charging is not its actual state of charge. The polling rate is also
 greyed out on the cable, again matching the vendor.
 
+With the cable *and* the dongle connected, `vole` uses the cable: the dongle
+cannot reach a mouse that is on its cable, and answers as though it were
+asleep. The GUI picks its connection when it starts, so restart it after
+plugging the cable in or out.
+
 ## Building
 
 ### Debian based (apt)

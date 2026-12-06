@@ -81,7 +81,8 @@ public:
     Device(const Device&)            = delete;
     Device& operator=(const Device&) = delete;
 
-    // Every candidate hidraw node for this vendor, best match first.
+    // Every candidate hidraw node for this vendor, best match first, and a
+    // cabled mouse ahead of the dongle -- see the comment in device.cpp.
     static std::vector<DeviceInfo> enumerate();
 
     // Opens the first candidate that answers a probe. Returns false and sets

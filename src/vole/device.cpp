@@ -122,6 +122,18 @@ std::vector<DeviceInfo> Device::enumerate()
     // the usage fields identify it exactly. On Linux one hidraw node covers a
     // whole USB interface and reports only the *first* collection's usage, so
     // fall back to the interface number.
+    //
+    // Within a rank, a cabled mouse goes before the dongle. Both are present
+    // whenever the mouse charges on its cable with the dongle still plugged
+    // in, and the dongle cannot tell: it answers exactly as for a sleeping
+    // mouse, passing the 0x0F probe and failing 0x0E (PROTOCOL.md section 13).
+    // open() takes the first candidate that probes, so while the dongle was
+    // listed first -- its PID is enumerated first and the sort is stable -- it
+    // settled on a dongle that cannot reach the mouse, and called a mouse on
+    // its cable asleep. A cabled node exists only while the mouse is
+    // physically connected, and then it is the one that reaches it. The rank
+    // stays the primary key, so this never prefers a wrong collection of the
+    // mouse over the dongle's configuration one.
     std::stable_sort(found.begin(), found.end(),
         [](const DeviceInfo& a, const DeviceInfo& b) {
             auto rank = [](const DeviceInfo& d) {
@@ -129,7 +141,10 @@ std::vector<DeviceInfo> Device::enumerate()
                 if (d.interfaceNumber == kInterfaceNumber)          return 1;
                 return 2;
             };
-            return rank(a) < rank(b);
+            if (rank(a) != rank(b)) {
+                return rank(a) < rank(b);
+            }
+            return a.wired && !b.wired;
         });
 
     return found;

@@ -1330,6 +1330,27 @@ The fallback is tried **second**, so the wireless path is unchanged — includin
 the case that matters, a sleeping mouse, where `0x0F` answers from the dongle
 and `0x0E` does not (§12).
 
+### With the dongle plugged in as well
+
+A mouse charging on its cable with the dongle still in its port enumerates
+twice, and the dongle cannot tell that the mouse is on a cable. It answers
+exactly as it does for a sleeping mouse, down to the same `0x0D` reply, while
+the cable reaches the same mouse moments apart: **[DEV]**
+
+| cmd, to the dongle | status |
+|---|---|
+| `0x0F` probe, mouse target | `0x01` |
+| `0x0D` dongle info | `0x01` — `01 01 01 d1 01 01 01 21`, as with the mouse asleep |
+| `0x0E` mouse info | `0x11` — unreachable |
+| `0xB4` battery | `0x11` — unreachable |
+
+`Device::open()` takes the first candidate that passes a probe, and the
+dongle passes. While the dongle was simply listed first, `vole` opened it,
+left the model unknown and reported a mouse sitting on its cable as "asleep
+or out of range". `enumerate()` now sorts a cabled node ahead of the dongle:
+it exists only while the mouse is physically connected, and then it is the
+one that reaches it. **[DEV]**
+
 ### What a cabled mouse reports differently
 
 - **No dongle firmware.** `0x0D` is refused, so that field is simply absent.
@@ -1458,7 +1479,9 @@ target `0x01` and treats failure as fatal will refuse to work with a sleeping
 mouse.
 
 This also confirms §4a note 2 from the other direction: `0x0D` answering while
-`0x0E` does not is a usable "is the mouse awake" test.
+`0x0E` does not is a usable "is the mouse awake" test, as long as the mouse is
+not on its cable: through the dongle, a cabled mouse looks exactly the same
+(§13).
 
 ### The wedge
 
