@@ -2,7 +2,8 @@
 
 How the vendor's firmware updaters flash an OP1w 4k, and everything a
 reimplementation needs. `src/fw/` (`vole-fw`) is that reimplementation; it has
-performed complete updates of both generations.
+performed complete updates of both OP1w generations. The XM2w updaters are the
+same two programs rebuilt with three constants changed (§8).
 
 Subjects:
 
@@ -10,6 +11,8 @@ Subjects:
 |---|---|
 | `OP1w4k/Endgame_Gear_OP1w_4k_Firmware_Updater_v1.10-660998ec.exe` | 2,481,664 |
 | `OP1w4kv2/firmware/Endgame Gear OP1w 4k v2 Firmware Updater v1.07.exe` | 2,785,280 |
+| `XM2w 4k/Endgame_Gear_XM2w_4k_Firmware_Updater_v1.10.exe` | 2,481,664 |
+| `XM2w 4k v2/Endgame Gear XM2w 4k v2 Firmware Updater v1.07.exe` | 2,785,280 |
 
 Claims are tagged as elsewhere in this project: **[BIN]** disassembly,
 **[HID]** report descriptor, **[CAP]** USB capture, **[DEV]** observed on
@@ -65,15 +68,19 @@ it flashes is neither the first nor the last: **[BIN]**
 |---|---|---|---|
 | OP1w 4k v1.10 | 134, 135 | **134** | rva `0x4190`, thunk `0x567298` |
 | OP1w 4k v2 v1.07 | 134, 135, 136, 137, 139 | **136** | rva `0x32B7`, thunk `0x51B230` |
+| XM2w 4k v1.10 | 134, 135 | **135** | rva `0x4190`, thunk `0x567298` |
+| XM2w 4k v2 v1.07 | 134, 135, 136, 137, 139 | **137** | rva `0x32B7`, thunk `0x51B230` |
 
 Every naive rule fails on the second sample — lowest picks 134, highest picks
-139, largest ties five ways, and a fixed file offset is meaningless. The ID is a
-hardcoded `PUSH` feeding the only `FindResourceW(NULL, <id>, L"FWFILE")` in the
-binary (v1: `PUSH 0x86` @ `0x00404195`, with the `L"FWFILE"` literal at VA
-`0x0059ADF0` having exactly one code reference; there is no `PUSH 0x87`
-anywhere). The code site moved between the two binaries, so an
-instruction-pattern scan is doing real work rather than matching a constant
-layout.
+139, largest ties five ways, and a fixed file offset is meaningless. The XM2w
+samples make it plainer still: the two v2 updaters carry the same five images,
+byte for byte, and flash different ones. The ID is a hardcoded `PUSH` feeding
+the only `FindResourceW(NULL, <id>, L"FWFILE")` in the binary (v1: `PUSH 0x86`
+@ `0x00404195`, with the `L"FWFILE"` literal at VA `0x0059ADF0` having exactly
+one code reference; there is no `PUSH 0x87` anywhere — except in the XM2w
+build, where it is that same instruction). The code site moved between the two
+generations, so an instruction-pattern scan is doing real work rather than
+matching a constant layout.
 
 **An extractor must recover the ID from the code and refuse to run if it cannot
 pin exactly one.** `re/tools/extract_fw.py` does that — stdlib-only Python, runs
@@ -89,24 +96,27 @@ ff 15 <IAT slot>       CALL [FindResourceW]
 and takes the size from the resource directory, never from a constant. It fails
 loudly unless the scan pins exactly one ID, so a recompile with different
 argument marshalling would refuse rather than guess. `src/fw/pe.cpp` is the C++
-port `vole-fw` uses; both agree on both updaters.
+port `vole-fw` uses; both agree on all four updaters.
 
-All seven images across the two updaters are 209,920 bytes and **mutually
-distinct** (sha256), so size never discriminates and none is a duplicate. They
-fall into shape classes by record structure, which fingerprints the *plaintext*
-since each image is keyed separately:
+All seven images across the two OP1w updaters are 209,920 bytes and **mutually
+distinct** (sha256), so size never discriminates and none is a duplicate. The
+XM2w updaters add one image, their v1's 135, and share every other with their
+OP1w sibling (§8). The images fall into shape classes by record structure,
+which fingerprints the *plaintext* since each image is keyed separately:
 
 ```
-135 distinct records, most repeated ×71 : v1/134, v1/135, v2/134, v2/135
+135 distinct records, most repeated ×71 : v1/134, v1/135, v2/134, v2/135, XM2w v1/135
 138 distinct records, most repeated ×68 : v2/136, v2/137
 136 distinct records, most repeated ×70 : v2/139
 ```
 
-The pairing is suggestive — ids arrive two at a time with matching shape, and the
-flashed one is the lower of its pair — but **nothing establishes what the spares
-are for**, and a wrong pick would flash a valid-looking image built for something
-else. What the extractor does *not* rest on is any claim about a specific number:
-134 is not "the firmware id". **[?]**
+The pairing was suggestive — ids arrive two at a time with matching shape, and
+the OP1w flashes the lower of its pair — and the XM2w updaters settle it: **the
+spare of each pair is the other model's firmware.** The XM2w updater of each
+generation flashes the higher id (§8). **[BIN]** So a wrong pick does not look
+wrong: it is genuine, correctly shaped firmware, built for a different mouse.
+What the extractor does *not* rest on is any claim about a specific number:
+134 is not "the firmware id", and 139 is still unaccounted for.
 
 ### Encryption
 
@@ -131,7 +141,9 @@ A repeating 1024-byte XOR keystream was tested and **refuted**: deriving a
 candidate key from the filler record and applying it leaves the rest at random
 entropy. The mode is otherwise unknown — consistent with a chained or counter
 mode re-initialised per record. Images 134 and 135 share no records at all, not
-even the filler, so they are keyed differently. **[?]**
+even the filler, so they are keyed differently. The key follows the model:
+images of one model share records across builds, and images of different
+models share none (§8). **[?]**
 
 No crypto primitives exist in the binary at all: no AES S-box or T-table, no
 CRC32 table, no MD5/SHA IVs, no TEA delta, no CryptoAPI or bcrypt imports —
@@ -339,23 +351,27 @@ argument above rather than on any number. The numbers now agree with it.
 |---|---|---|---|
 | OP1w 4k | `3367:1972` | `3367:1971` | both seen to enumerate **[DEV]** |
 | OP1w 4k v2 | `3367:1984` | `3367:1983` | both seen to enumerate **[DEV]** |
-| XM2w 4k | `3367:1968` | `3367:1967` | **[BIN]**; reported by the mouse **[EXT]** |
-| XM2w 4k v2 | `3367:1982` | `3367:1981` | **[BIN]**; reported by the mouse **[EXT]** |
+| XM2w 4k | `3367:1968` | `3367:1967` | the only two its updater opens **[BIN]**; reported by the mouse **[EXT]** |
+| XM2w 4k v2 | `3367:1982` | `3367:1981` | the only two its updater opens **[BIN]**; reported by the mouse **[EXT]** |
 
 > **The bootloader PID is per model, not per generation.** This table used to
 > read "`0x1971` (v1), `0x1983` (v2)", which is true only of the OP1w. The XM2w
 > values come from the config tools' four-entry accept-list (`PROTOCOL.md` §10),
-> and both mice have since reported them in their own cmd `0x0E` reply (vole
-> issue #1). Neither bootloader has been seen to enumerate — but anything
-> flashing an XM2w would still need a udev rule for them, or a flash stops
-> dead the moment the mouse re-enumerates.
+> both mice have since reported them in their own cmd `0x0E` reply (vole
+> issue #1), and their own firmware updaters open exactly these (§8). Neither
+> bootloader has been seen to enumerate — but anything flashing an XM2w needs
+> a udev rule for them, or a flash stops dead the moment the mouse
+> re-enumerates.
 
 The bootloader PID is the application PID minus one, and is also readable from a
 running mouse: cmd `0x0E` payload `+4..+5` (`PROTOCOL.md` §8). There are exactly
 9 call sites to the updater's device-open helper `FUN_00401C00`, each immediately
 preceded by a literal `MOV EDX,imm32`: `0x1972` at five, `0x1971` at four. **The
 updater knows exactly two identities.** **[BIN]** Both bootloader PIDs have since
-been seen to enumerate. **[DEV]**
+been seen to enumerate. **[DEV]** The v2 build passes the PID with `PUSH imm32`
+to its helper at `0x401000` instead, again in nine calls, five and four. In both
+generations the XM2w build differs from the OP1w one at exactly these nine
+immediates (§8). **[BIN]**
 
 Device matching inside that helper is VID `0x3367` + PID + `HidP_GetCaps`
 UsagePage `0xFF01` / Usage `0x02`. **[BIN]**
@@ -479,7 +495,8 @@ not exist on this path. **[BIN]**
   *refusing* a bad image looks like, and equally what a bootloader that *jumped*
   to a corrupt one looks like. Indistinguishable from outside, opposite
   consequences.
-- What the spare FWFILE resources are for (§2).
+- What `FWFILE/139` is for. It is in both v2 updaters and flashed by neither;
+  every other spare is the sibling model's firmware (§2, §8).
 - Record 204 (destination index `0x100` = flash `0x40000`, exactly 256 KB, one
   page past an application region of `0x34`..`0xFF`) is plausibly a
   trailer/metadata slot — where a whole-image CRC would live if one existed. It
@@ -528,6 +545,9 @@ The rest, in rough order of how badly they end:
    work on bare metal.
 
 ## 7. What is verified, and what is not
+
+Everything in this section is about the OP1w. **Nothing about flashing an XM2w
+has been verified on hardware**; §8 is static evidence only.
 
 Two captures, in `re/captures/firmware/`, parsed by `re/tools/parse_fwcap.py`:
 
@@ -617,3 +637,107 @@ device. **No re-enumeration time was measured at all** — the number described
 passthrough, not the mouse. The 30 s wait `vole-fw` uses rests on the argument in
 §3 instead. Measuring how long DFU really takes to appear needs bare metal, or a
 hypervisor forwarding the physical port.
+
+## 8. The XM2w 4k and XM2w 4k v2
+
+| updater | sha256 |
+|---|---|
+| XM2w 4k v1.10 | `cafc0b42e7612779da299bfa91955d561cb108532df828436970d890485c0504` |
+| XM2w 4k v2 v1.07 | `31147328236e89374f21c079c261ce831be2e1bdee0cc7dbb239ca07061f0a6e` |
+
+Both were added on 2026-12-06 and neither has been run. Each is exactly the
+size of the OP1w updater of its generation, and a byte comparison accounts for
+every difference: **[BIN]**
+
+| | v1 pair | v2 pair |
+|---|---|---|
+| bytes that differ | 108,171 | 50 |
+| … of them in FWFILE resources | 108,120, all in `FWFILE/135` | none |
+| image id, the `PUSH` before `FindResourceW` | `0x86` → `0x87` | `0x88` → `0x89` |
+| application PID, five call sites | `0x1972` → `0x1968` | `0x1984` → `0x1982` |
+| bootloader PID, four call sites | `0x1971` → `0x1967` | `0x1983` → `0x1981` |
+| "OP1w" → "XM2w" | dialog caption, four VERSIONINFO strings | the same |
+| build metadata | timestamps, PDB GUID | timestamps, PE checksum, PDB GUID and path |
+
+Nothing else differs, in any section. The nine PID sites are the nine calls to
+the device-open helper (§4), so each XM2w updater knows exactly two
+identities, its own, and never the dongle's. Fresh timestamps and PDB GUIDs
+make each a genuine rebuild rather than a patched copy: each pair was built
+minutes apart on one day (2025-02-27, 2025-12-16), and the v2 pair's PDB paths
+name the same project directory.
+
+**So the XM2w update is the OP1w update, instruction for instruction:** the
+same enter magic, echo test, start command, 1024-byte blocks from index `0x34`,
+checksums, retries, completion, recovery branch and closing factory reset. The
+vendor builds both models' updaters from one source and three constants.
+`vole-fw` reimplements that source, with the deliberate differences §3 lists
+(longer waits, zero in the start command's unused field, checking every
+block's echo), and has run it on both OP1w generations (§7).
+
+### Which image each flashes
+
+| updater | flashed | sha256 |
+|---|---|---|
+| XM2w 4k v1.10 | `FWFILE/135` | `f51cb81e8243268d0fc2142eb771dbb06e248c8155682f9ab220b0e7415b71ca` |
+| XM2w 4k v2 v1.07 | `FWFILE/137` | `f383dc9bd8259cbe34c80db2e4fc58352695fadff6ae8f91a262046b9bad0188` |
+
+Pinned from the code by `extract_fw.py` and `vole-fw`, which agree. All five
+images are byte-identical between the two v2 updaters, so the OP1w 4k v2
+updater has carried the XM2w 4k v2's firmware all along. The v1 pair share 134
+(the OP1w 4k image) and differ in 135: each carries a different XM2w build.
+
+Shared ciphertext records say which model each image is for. The transform
+resets at every 1024-byte boundary (§2), so two images under one key share
+every record whose plaintext is the same, the filler at least, and two under
+different keys share none:
+
+- the OP1w 4k image (`ad612be2…`) shares 28 records besides the filler with
+  the v2 updaters' 134, and none with any 135;
+- the XM2w 4k image (`f51cb81e…`) shares 28 besides the filler with each of
+  the other two 135s, which are themselves the same in 202 records of 205;
+- 136, 137 and 139 share nothing with anything.
+
+So 134 is OP1w 4k firmware and 135 XM2w 4k firmware in every updater, each
+model has its own key, and an image flashed into the wrong model would be
+decrypted with the wrong key. That is inference from ciphertext **[?]**, but
+the pairing it rests on is what the code of all four updaters flashes
+**[BIN]**. It gives `vole-fw`'s known-image check a second job: with all four
+models listed, it recognises the sibling image in three of the four updaters,
+all but the OP1w 4k's, whose 135 is the other XM2w build.
+
+### What this cannot show
+
+Everything above is the host's side. Nothing here has seen the other side, an
+XM2w bootloader, and the hardest lessons of §3 and §4 were learned there: the
+reboot request that reports failure on Linux when it worked, the bootloader
+that refuses an unsolicited `GET_REPORT`, the vendor collection that is its
+second top-level collection. The vendor's tool meets the XM2w bootloader
+through Windows' HID stack; on Linux it is unobserved.
+
+So an XM2w flash can go wrong in the ways §5 names for every model, and in one
+more: `vole-fw` failing to reach a bootloader that is there, through some
+difference of descriptor or timing the vendor's tool never meets. That
+happens before `Start` erases anything, so the mouse is left in DFU with its
+old firmware intact, and the vendor's updater on Windows picks it up through
+its recovery branch, the same code in the XM2w build. That recovery has been
+seen on the OP1w only, and whether a power cycle leaves DFU is untested on any
+model.
+
+### How `vole-fw` treats them
+
+Both models are in `kTargets` with `verified` false. `vole-fw flash` sets out
+the evidence above and refuses to write without `--untested` as well as
+`--yes`; the rehearsal needs neither, and the same gate covers `vole-fw
+bootloader`. The flag unlocks that and nothing else: the PID gates, the model
+the updater names, the known-image check and the exact image shape all still
+apply. The gate lives in `Flasher`, so no other front-end can skip it. The
+evidence is credited only to the two updaters compared here, recognised by the
+image each carries: a later XM2w updater is reported as not compared.
+
+A model's first complete flash on real hardware is what turns `verified` on.
+The two updaters are named for firmware 1.10 and 1.07, which is what the two
+mice in vole issue #1 already reported, so that first flash will be a
+same-version reflash. Read it as §7 reads the OP1w 4k v2's: it proves the
+sequence runs on that model's bootloader, and the 205 echoed indices and
+checksums show each block arrived, but it cannot show by itself that new
+bytes landed.

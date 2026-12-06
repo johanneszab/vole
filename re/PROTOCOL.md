@@ -1043,7 +1043,9 @@ and v1.04 at `0x13CFC`, both v2 tools at `0x1660C`. **[BIN]**
 
 Slot 1 is the application PID minus one, and equals the bootloader PID each
 firmware updater opens (`firmware/FIRMWARE.md` §4). That is how the XM2w
-bootloader PIDs `0x1967` and `0x1981` were first known.
+bootloader PIDs `0x1967` and `0x1981` were first known. The XM2w's own
+firmware updaters, analysed since, open exactly these and nothing else
+(`firmware/FIRMWARE.md` §8). **[BIN]**
 
 The mice have since confirmed both, because cmd `0x0E` reports the bootloader
 PID at `+4..+5` (§8 item 4). An XM2w 4k v1 answered `67 33 68 19 67 19 01 10`,

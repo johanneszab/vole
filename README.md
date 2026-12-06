@@ -193,7 +193,8 @@ keeps working while the tool talks to it.
 `vole-fw` takes the vendor's updater executable exactly as downloaded from
 endgamegear.com. There is no separate extraction step, and there should not be:
 one updater ships five candidate firmware images of identical size and flashes
-the third, so choosing by hand is a coin flip. `vole-fw` recovers the right one
+the third, and its XM2w counterpart ships the same five and flashes the fourth,
+so choosing by hand is a coin flip. `vole-fw` recovers the right one
 from the instruction that passes it to `FindResourceW`, and refuses to run if
 it cannot pin exactly one.
 
@@ -210,7 +211,7 @@ the firmware path is cable-only, and `vole-fw` will not touch the dongle.
 Without `--yes` nothing is written: it opens the mouse, proves the firmware
 report actually reaches it, and stops. The updater names its own model, which
 is checked against the mouse in front of you, so a v2 firmware cannot be
-flashed into a v1.
+flashed into a v1, nor an XM2w's into an OP1w.
 
 **It ends with a factory reset**, exactly as the vendor's updater does, so save
 your settings first with `vole-cli blob` while the dongle is still connected.
@@ -233,10 +234,18 @@ bootloader is a different product ID and needs its own rule.
 > not from experience. If a flash does fail, re-running it is the documented
 > repair, but read the error — it will tell you what state the mouse is in.
 >
-> Neither XM2w model is supported. Their bootloader identities are known now
-> ([`re/PROTOCOL.md`](re/PROTOCOL.md) §10), but no XM2w firmware image or
-> updater has been analysed and none has been flashed, and `vole-fw` refuses
-> rather than guessing at a device that is about to be overwritten.
+> **Neither XM2w has been flashed with `vole-fw`**, and it writes to one only
+> with `--untested` added to `--yes`. The case for trying is static: each XM2w
+> updater is the OP1w one of its generation rebuilt with three constants
+> changed (which image it sends, and the two product IDs), and every
+> instruction of the update itself is the same
+> ([`re/firmware/FIRMWARE.md`](re/firmware/FIRMWARE.md) §8). What nobody has
+> seen is the mouse's side. If `vole-fw` cannot finish, the mouse should be
+> left in its bootloader, where the vendor's updater on Windows can recover
+> it, so have that ready before you start. Run it without `--yes` first; it
+> says what has and has not been checked. If a flash works, please open an
+> issue: a report of a complete flash is what retires `--untested` for that
+> model.
 
 ## Design notes
 
@@ -292,7 +301,9 @@ the OP1w ones with different constants. **Neither has been tested with vole.**
 A user's read-only data from both
 ([#1](https://github.com/johanneszab/vole/issues/1)) matches their identities
 and bootloader PIDs, and shows the same status behaviour as the OP1w; nothing
-about writes has been checked. If you own one, reports are welcome.
+about writes has been checked. If you own one, reports are welcome. `vole-fw`
+knows both as well, but flashes them only with `--untested` (see Firmware
+updates).
 
 Model identification comes from cmd `0x0E`, not from USB: every wireless dongle
 enumerates as `3367:1970`. While the mouse is asleep that query fails, and the

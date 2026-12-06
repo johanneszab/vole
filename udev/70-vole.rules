@@ -30,7 +30,9 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="3367", ATTRS{idProduct}=="1982", TAG+="uacc
 KERNEL=="hidraw*", ATTRS{idVendor}=="3367", ATTRS{idProduct}=="1971", TAG+="uaccess"
 # OP1w 4k v2     — confirmed on hardware
 KERNEL=="hidraw*", ATTRS{idVendor}=="3367", ATTRS{idProduct}=="1983", TAG+="uaccess"
-# XM2w 4k        — reported by the mouse, not yet seen to enumerate (PROTOCOL.md section 10)
+# XM2w 4k        — reported by the mouse and opened by its own firmware updater,
+#                  not yet seen to enumerate (re/firmware/FIRMWARE.md section 8)
 KERNEL=="hidraw*", ATTRS{idVendor}=="3367", ATTRS{idProduct}=="1967", TAG+="uaccess"
-# XM2w 4k v2     — reported by the mouse, not yet seen to enumerate (PROTOCOL.md section 10)
+# XM2w 4k v2     — reported by the mouse and opened by its own firmware updater,
+#                  not yet seen to enumerate (re/firmware/FIRMWARE.md section 8)
 KERNEL=="hidraw*", ATTRS{idVendor}=="3367", ATTRS{idProduct}=="1981", TAG+="uaccess"
