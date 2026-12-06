@@ -95,8 +95,8 @@ offset  size  field
    0     1    always 0xA1 — see below, this is NOT an echo of what you asked for
    1     1    status:  0x01 = ready/OK,  0x03 = busy — retry,
                          0x07 = not applicable on this connection (§13),
-                         0x08 = mouse unreachable, from 0xB4 (§14),
-                         0x11 = mouse unreachable, from 0x0E and 0x12 (§14)
+                         0x08 = wedged: an EARLIER command failed (§14),
+                         0x11 = mouse unreachable — 0x0E, 0x12, 0xB4 (§14)
   16    ..    payload
 ```
 
@@ -1436,10 +1436,12 @@ answered by different things and fail differently:
 | `0x0D` dongle info | **answers** | `0x01` |
 | `0x0E` mouse info | fails | `0x11` |
 | `0x12` config blob | fails | `0x11` |
-| `0xB4` battery | fails | `0x08` |
+| `0xB4` battery | fails | `0x11` |
 
-`0x11` and `0x08` both mean "the mouse is not reachable"; which one you get
-depends on the command, not on the reason. Note the probe rows: the *mouse*
+`0x11` means the mouse is not reachable, whichever mouse-side command asked.
+This table used to show `0xB4` answering `0x08`. That reading was taken on a
+channel an earlier failure had already wedged, and `0x08` is the wedge's own
+status (below). Note the probe rows: the *mouse*
 target answers while the mouse is asleep and the *dongle* target does not,
 which is the opposite of what the names suggest. A port that probes only with
 target `0x01` and treats failure as fatal will refuse to work with a sleeping
@@ -1450,9 +1452,12 @@ This also confirms §4a note 2 from the other direction: `0x0D` answering while
 
 ### The wedge
 
-**After any failed command, the device stops answering everything until a
-`0x0F` probe succeeds.** It is not a timeout and not a busy state that clears
-on its own:
+**After any failed command, every command answers status `0x08` until a
+`0x0F` probe succeeds**, and the payload bytes are not rewritten: they still
+hold an earlier reply (§2). So a wedged device is not silent: it answers
+everything, with a status that says nothing about what was asked and data that
+belongs to an earlier question. It is not a timeout and not a busy state that
+clears on its own:
 
 ```
 readConfigBlob()                 -> FAIL (status 0x11, mouse asleep)
@@ -1474,6 +1479,47 @@ That is why the vendor tool sends `0x0F` before every single command (§3). It
 is not defensive habit; without it the second failure of any sequence is
 indistinguishable from the first, and every later command fails for a reason
 that has nothing to do with what it asked.
+
+### Polling without probing makes the dongle look dead
+
+One sleeping v2, seconds after its link-down event, in four runs. Run B is
+what a polling client produces: a mouse-side query, and no probe. **[DEV]**
+
+```
+A  0x0F (mouse) -> 0x01                            clean channel, mouse asleep
+   0x0D         -> 0x01  01 01 01 d1 01 01 01 21   the dongle answers
+   0x0D         -> 0x01  01 01 01 d1 01 01 01 21
+B  0x0E         -> 0x11                            mouse unreachable
+   0x0D         -> 0x08  01 01 01 d1 01 01 01 21   wedged
+   0xB4         -> 0x08  01 01 01 d1 01 01 01 21
+   0x0D         -> 0x08  01 01 01 d1 01 01 01 21
+   0x0E         -> 0x08  01 01 01 d1 01 01 01 21
+C  0x0F (mouse) -> 0x01                            the probe clears it ...
+   0x0E         -> 0x11                            ... until the next failure
+   0xB4         -> 0x08
+   0x0D         -> 0x08
+D  0x0F (mouse) -> 0x01
+   0x0D         -> 0x01
+   0xB4         -> 0x11                            on a clean channel, like 0x0E
+   0x0D         -> 0x08                            and that failure wedges it too
+   0x0F (mouse) -> 0x01
+   0x0D         -> 0x01
+```
+
+Every reply from the first `0x0D` on carries those same eight payload bytes,
+whatever its status. Only `0x0D` ever wrote any, and it writes the same ones
+each time; the failures and the probes left the buffer as it was.
+
+So `0x0D` "fails" as soon as a client asks the mouse anything while it
+sleeps, and goes on failing after the mouse wakes, because moving the mouse
+sends no probe. That is how vole issue #1 concluded, from two XM2w mice, that
+their dongles stop answering `0x0D` while the mouse sleeps, unlike an OP1w's,
+and that `0x11` means "resynchronising". Neither holds. Run B is an OP1w doing
+the same, and it could not differ by model anyway: what a sleeping mouse
+"answers" comes from the dongle, all four models ship the same one, and the
+issue's `0x0D` reply is byte-identical to this one. What the issue did get
+right is that a wedged device still answers, with stale data, where this
+section used to describe silence. **[EXT]**
 
 ### What a port must do
 

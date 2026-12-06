@@ -266,7 +266,10 @@ reading. `vole-cli listen` prints the same stream.
 **Two links, two states.** The dongle stays reachable over USB while the mouse
 is asleep, so `0x0D` (dongle firmware) keeps answering while `0x0E` (mouse
 firmware) and `0xB4` (battery) do not. Both front-ends use that split to show
-an "Asleep" state instead of reporting an error.
+an "Asleep" state instead of reporting an error. The split only holds on a
+clean channel: once any command has failed, *everything* fails until a `0x0F`
+probe, so a client that queries a sleeping mouse without probing will see the
+dongle fail too. `vole` probes after every failure.
 
 ## Status
 

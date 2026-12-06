@@ -200,8 +200,9 @@ private:
     hid_device*        dev_ = nullptr;
     DeviceInfo         info_;
     const ModelInfo*   model_ = nullptr;   // null until cmd 0x0E identifies it
-    // Set whenever a command fails. The device then answers nothing at all
-    // until a 0x0F gets through, so the next call has to probe first.
+    // Set whenever a command fails. The device then answers status 0x08 to
+    // everything until a 0x0F gets through, so the next call has to probe
+    // first.
     bool               needsProbe_ = false;
     mutable std::mutex mutex_;
     mutable std::mutex errorMutex_;

@@ -254,8 +254,9 @@ bool Device::getReport(uint8_t* buf, size_t len)
     return false;
 }
 
-// Once a command has failed, the device answers NOTHING until a 0x0F probe
-// gets through -- not the command again, and not an unrelated one. Measured on
+// Once a command has failed, every command answers status 0x08, over a stale
+// payload, until a 0x0F probe gets through: not the command again, and not
+// an unrelated one. Measured on
 // firmware 1.07: after a blob read failed with status 0x11, cmd 0x0D kept
 // failing 200, 400 and 800 ms later, then succeeded immediately once a 0x0F
 // had landed. This is why the vendor tool issues 0x0F before every single
