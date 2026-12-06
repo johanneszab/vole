@@ -17,8 +17,8 @@ Protocol documentation: [`re/PROTOCOL.md`](re/PROTOCOL.md).
 |---|---|
 | OP1w 4k v2 | verified on hardware |
 | OP1w 4k (v1) | verified on hardware |
-| XM2w 4k v2 | should work — untested, no hardware |
-| XM2w 4k (v1) | should work — untested, no hardware |
+| XM2w 4k v2 | should work — not tested with vole; identity confirmed by a user ([#1](https://github.com/johanneszab/vole/issues/1)) |
+| XM2w 4k (v1) | should work — not tested with vole; identity confirmed by a user ([#1](https://github.com/johanneszab/vole/issues/1)) |
 
 The two generations differ in more than a few checkboxes: **lift-off distance
 uses incompatible scales** (v1 is whole millimetres, 1 or 2; v2 is 0.7–1.7 mm in
@@ -228,9 +228,10 @@ bootloader is a different product ID and needs its own rule.
 > not from experience. If a flash does fail, re-running it is the documented
 > repair, but read the error — it will tell you what state the mouse is in.
 >
-> Neither XM2w model is supported: nothing establishes their bootloader
-> identities, and `vole-fw` refuses rather than guessing at a device that is
-> about to be overwritten.
+> Neither XM2w model is supported. Their bootloader identities are known now
+> ([`re/PROTOCOL.md`](re/PROTOCOL.md) §10), but no XM2w firmware image or
+> updater has been analysed and none has been flashed, and `vole-fw` refuses
+> rather than guessing at a device that is about to be overwritten.
 
 ## Design notes
 
@@ -282,8 +283,11 @@ and OP1w 4k v1 (firmware 1.08), both on dongle firmware 1.01.
 
 The two XM2w models are in `kModels` (`src/vole/protocol.h`) with PIDs and
 capability flags taken from their vendor tools, which are the same builds as
-the OP1w ones with different constants. **Neither has been tested** — if you
-own one, reports are welcome.
+the OP1w ones with different constants. **Neither has been tested with vole.**
+A user's read-only data from both
+([#1](https://github.com/johanneszab/vole/issues/1)) matches their identities
+and bootloader PIDs, and shows the same status behaviour as the OP1w; nothing
+about writes has been checked. If you own one, reports are welcome.
 
 Model identification comes from cmd `0x0E`, not from USB: every wireless dongle
 enumerates as `3367:1970`. While the mouse is asleep that query fails, and the

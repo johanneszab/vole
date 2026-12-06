@@ -550,7 +550,7 @@ blob. `kStageColours` in `src/vole/protocol.h` does.
 |---|---|---|
 | `0xB4` | `+0` battery %, `+1..+2` cell voltage in mV, little-endian | `0x41` = 65 %, matching the UI exactly; `d3 0e` = 3795 mV at 50 % **[DEV]**. Same three bytes a battery notification carries — see §4a |
 | `0x0D` | `+0..+1` = dongle firmware | `01 01` = v1.01 |
-| `0x0E` | `+0..+1` VID, `+2..+3` **mouse PID**, `+4..+5` PID−1 **[?]**, `+6..+7` firmware | v1 `67 33 72 19 71 19 01 08`, v2 `67 33 84 19 83 19 01 07` **[DEV]** |
+| `0x0E` | `+0..+1` VID, `+2..+3` **mouse PID**, `+4..+5` **bootloader PID** (§8 item 4), `+6..+7` firmware | v1 `67 33 72 19 71 19 01 08`, v2 `67 33 84 19 83 19 01 07` **[DEV]**; XM2w 4k v1 `67 33 68 19 67 19 01 10` **[EXT]** |
 
 ---
 
@@ -1022,7 +1022,10 @@ likewise share `FUN_004035a0` with each other.
 > **All four wireless models share dongle PID `0x1970`.** Each tool opens that
 > same PID from three call sites, plus one model-specific PID from a fourth.
 > The OP1w 4k and OP1w 4k v2 pairs are both confirmed against hardware; the two
-> XM2w entries are inferred from identical code structure.
+> XM2w entries were inferred from identical code structure. Both XM2w mouse
+> PIDs have since been reported from hardware: an XM2w 4k v1 answering cmd
+> `0x0E` with `0x1968` and an XM2w 4k v2 with `0x1982`, each also enumerating
+> under that PID on its cable (vole issue #1). **[EXT]**
 
 ### The tools accept four identities, not two
 
@@ -1039,9 +1042,16 @@ five 4k config tools: XM2w 4k v1.03 at `0x13D4C`, OP1w 4k v1.03 at `0x13D4C`
 and v1.04 at `0x13CFC`, both v2 tools at `0x1660C`. **[BIN]**
 
 Slot 1 is the application PID minus one, and equals the bootloader PID each
-firmware updater opens (`firmware/FIRMWARE.md` §4). That is the only reason the
-XM2w bootloader PIDs `0x1967` and `0x1981` are known at all — no XM2w has been
-tested here.
+firmware updater opens (`firmware/FIRMWARE.md` §4). That is how the XM2w
+bootloader PIDs `0x1967` and `0x1981` were first known.
+
+The mice have since confirmed both, because cmd `0x0E` reports the bootloader
+PID at `+4..+5` (§8 item 4). An XM2w 4k v1 answered `67 33 68 19 67 19 01 10`,
+which is `0x1967`. An XM2w 4k v2's `0xB4` reply, which defines only three
+bytes, still held the previous `0x0E` reply's tail at `+3..+7`,
+`19 81 19 01 07`, so `0x1981` is there too (stale data, §2). Neither was
+pointed out in the report they come from (vole issue #1). **[EXT]** No XM2w
+has been tested here, and neither bootloader has been seen to enumerate.
 
 > **Slots 1 and 3 are written once and never read** — one cross-reference each,
 > against five for slot 0 and eight for slot 2. This is evidence of what the

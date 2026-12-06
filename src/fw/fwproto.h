@@ -43,9 +43,12 @@ struct Target {
     const char* knownImageSha256;
 };
 
-// Only models whose bootloader identity is known. The XM2w pair is deliberately
-// absent: nothing establishes their bootloader PIDs, and guessing "app minus
-// one" at a device that is about to be overwritten is not a risk worth taking.
+// Only models that have been flashed on hardware. The XM2w pair is
+// deliberately absent. Their bootloader PIDs are no longer what is missing --
+// 0x1967 and 0x1981 are in the vendor's own accept-lists and in the mice's own
+// cmd 0x0E replies (PROTOCOL.md section 10) -- but no XM2w firmware image or
+// updater has been analysed and none has been flashed, and a device that is
+// about to be overwritten is no place to find out whether the protocol holds.
 inline constexpr Target kTargets[] = {
     // OP1w 4k v1. Flashed end to end on hardware. [CAP]
     { 0x1972, 0x1971, "OP1w 4k",    "op1w4k",   true,
