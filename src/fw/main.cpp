@@ -59,6 +59,9 @@ void usage()
         "\n"
         "options:\n"
         "  --yes            actually write. Without it nothing reaches the mouse\n"
+        "  --untested       needed as well as --yes for a model vole-fw has never\n"
+        "                   flashed (below). Skips no check. Run without --yes\n"
+        "                   first to see what has and has not been verified\n"
         "  --model <name>   assert which mouse this is for. Normally unnecessary:\n"
         "                   the updater names its own model and vole-fw checks it\n"
         "                   against the mouse that is plugged in\n"
@@ -70,7 +73,7 @@ void usage()
     for (const Target& t : kTargets) {
         std::printf("  %-10s %-12s  %s\n", t.key, t.name,
                     t.verified ? "flashing verified on hardware"
-                               : "product IDs known, flashing UNTESTED");
+                               : "flashing UNTESTED, needs --untested");
     }
     std::cout <<
         "\n"
@@ -99,22 +102,67 @@ struct Loaded {
     uint32_t      resourceId = 0;
     size_t        fileOffset = 0;
     const Target* declared = nullptr;   // the model the .exe names, if any
+    bool          ambiguous = false;    // it names more than one
 };
 
-// The updater names its model in its VERSIONINFO product string. "OP1w 4k" is
-// a prefix of "OP1w 4k v2", so the longest match wins — matching the short one
-// first would call every v2 updater a v1.
-const Target* declaredModel(const std::vector<uint8_t>& exe)
+// The updater names its model in its VERSIONINFO strings and dialog caption,
+// and nothing else in it says which mouse it is for. "OP1w 4k" is also found
+// inside "OP1w 4k v2", so a name contained in another name that matches is not
+// counted -- otherwise every v2 updater would read as a v1. Two unrelated
+// names left over is an updater vole-fw does not understand, and is refused:
+// "the longest wins" would settle it by table order, because "OP1w 4k" and
+// "XM2w 4k" are the same length. None of the four known updaters mentions any
+// model but its own (FIRMWARE.md section 8).
+const Target* declaredModel(const std::vector<uint8_t>& exe, bool* ambiguous)
 {
-    const Target* best = nullptr;
-    size_t bestLen = 0;
+    std::vector<const Target*> named;
     for (const Target& t : kTargets) {
-        const size_t len = std::strlen(t.name);
-        if (len > bestLen && containsWideString(exe, t.name)) {
-            best = &t; bestLen = len;
-        }
+        if (containsWideString(exe, t.name)) named.push_back(&t);
     }
-    return best;
+    std::vector<const Target*> kept;
+    for (const Target* t : named) {
+        bool inside = false;
+        for (const Target* u : named) {
+            if (u != t && std::strstr(u->name, t->name)) inside = true;
+        }
+        if (!inside) kept.push_back(t);
+    }
+    *ambiguous = kept.size() > 1;
+    return kept.size() == 1 ? kept.front() : nullptr;
+}
+
+// What --untested agrees to, said before anything asks for it. Phrased from
+// the evidence the model's entry records, so it cannot claim more than that:
+// the comparison covered one updater per model, identified by the image it
+// carries, and a later build gets no credit for it.
+void explainUntested(const Target& t, const std::string& imageSha256)
+{
+    std::printf("\n*** vole-fw has never flashed an %s. You can, at your own risk.\n"
+                "***\n", t.name);
+    const bool compared = t.knownImageSha256 && imageSha256 == t.knownImageSha256;
+    if (t.sameUpdaterAs && compared) {
+        std::printf(
+            "*** Checked: the vendor's %s updater is its %s updater rebuilt\n"
+            "*** with three constants changed: which image it sends, and the two\n"
+            "*** product IDs. Every instruction of the update itself is the same,\n"
+            "*** and vole-fw has flashed an %s with it.\n",
+            t.name, t.sameUpdaterAs, t.sameUpdaterAs);
+    } else if (t.sameUpdaterAs) {
+        std::printf(
+            "*** Checked: not this file. The %s updater that was compared is\n"
+            "*** the %s one rebuilt with three constants changed, but this one\n"
+            "*** carries a different image, and nobody has compared it.\n",
+            t.name, t.sameUpdaterAs);
+    } else {
+        std::printf("*** Checked: its product IDs. The update sequence is assumed.\n");
+    }
+    std::printf(
+        "***\n"
+        "*** Not checked: the mouse. Nobody has watched vole-fw talk to an\n"
+        "*** %s's bootloader. If an update cannot finish, the mouse should\n"
+        "*** be left in that bootloader, and the vendor's updater has a branch for\n"
+        "*** exactly that state — so have it and a Windows machine to hand.\n",
+        t.name);
 }
 
 bool load(const std::string& path, Loaded* out, std::string* err)
@@ -134,7 +182,7 @@ bool load(const std::string& path, Loaded* out, std::string* err)
     out->fromExe    = true;
     out->resourceId = ex.resourceId;
     out->fileOffset = ex.fileOffset;
-    out->declared   = declaredModel(raw);
+    out->declared   = declaredModel(raw, &out->ambiguous);
     return true;
 }
 
@@ -144,8 +192,14 @@ void describe(const std::string& path, const Loaded& l, const ImageCheck& c)
     if (l.fromExe) {
         std::printf("Source   : firmware resource FWFILE/%u inside the updater, "
                     "at offset 0x%zX\n", l.resourceId, l.fileOffset);
-        std::printf("Declares : %s\n", l.declared ? l.declared->name
-                                                  : "(the updater does not name a model)");
+        if (l.declared) {
+            std::printf("Declares : %s%s\n", l.declared->name,
+                        l.declared->verified ? "" : "   (flashing UNTESTED on this model)");
+        } else {
+            std::printf("Declares : %s\n", l.ambiguous
+                            ? "(more than one model — vole-fw will not flash it)"
+                            : "(the updater does not name a model)");
+        }
     } else {
         std::printf("Source   : raw image file (not a vendor updater)\n");
     }
@@ -235,6 +289,9 @@ int cmdBootloader(const std::vector<std::string>& args)
     opt.dryRun = true;
     for (const std::string& a : args) {
         if (a == "--yes") opt.dryRun = false;
+        // On a model vole-fw has never flashed, the way back out of the
+        // bootloader is exactly what is unproven, so this needs it too.
+        else if (a == "--untested") opt.untested = true;
         else return die("unknown option " + a);
     }
 
@@ -282,6 +339,7 @@ int cmdFlash(std::vector<std::string> args)
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         if (a == "--yes")              opt.dryRun = false;
+        else if (a == "--untested")    opt.untested = true;
         else if (a == "--keep-config") opt.factoryReset = false;
         else if (a == "--verbose")     opt.verbose = true;
         else if (a == "--model") {
@@ -319,6 +377,10 @@ int cmdFlash(std::vector<std::string> args)
                    "the mouse in front of you. Use `vole-fw extract` if you want "
                    "to inspect the image itself");
     }
+    if (l.ambiguous) {
+        return die("this updater names more than one mouse, so it cannot say "
+                   "which one it is for. Refusing rather than picking one");
+    }
     if (!l.declared) {
         return die("this updater does not name any mouse vole-fw supports. "
                    "Refusing rather than guessing — an updater for a model that "
@@ -350,14 +412,23 @@ int cmdFlash(std::vector<std::string> args)
 
     describe(path, l, c);
     std::printf("Target   : %s\n", opt.target->name);
+    const bool needUntested = !opt.target->verified && !opt.untested;
     if (!opt.target->verified) {
-        std::cout << "\n*** Flashing has never been tested on this model. Its "
-                     "product IDs are known\n*** but the sequence is assumed. "
-                     "Think before continuing.\n";
+        explainUntested(*opt.target, c.sha256);
+        // Refused here, before the Flasher exists, so that nothing printed
+        // below -- the factory-reset notice least of all -- reads as though the
+        // update is going ahead. Flasher::flash() repeats the check for any
+        // other caller.
+        if (!opt.dryRun && needUntested) {
+            std::cout << "\n";
+            return die(std::string("to flash an ") + opt.target->name +
+                       " anyway, add --untested to --yes. Nothing has been sent "
+                       "to the mouse");
+        }
     }
     if (opt.dryRun) {
-        std::cout << "\nREHEARSAL — nothing will be written. Add --yes to do it "
-                     "for real.\n";
+        std::cout << "\nREHEARSAL — nothing will be written. Add --yes"
+                  << (needUntested ? " --untested" : "") << " to do it for real.\n";
     } else if (opt.factoryReset) {
         std::cout << "\nThe update ends with a factory reset, exactly as the "
                      "vendor's updater does:\nthe mouse loses its settings. To "

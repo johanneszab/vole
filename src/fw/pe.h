@@ -40,8 +40,9 @@ bool looksLikePe(const std::vector<uint8_t>& data);
 // True when the executable contains `text` as a UTF-16LE string. Used to read
 // the model out of the updater's own VERSIONINFO product name, which is the
 // only place either file says which mouse it is for -- the firmware image
-// itself is encrypted and self-describes nothing. Callers must prefer the
-// LONGEST matching model name: "OP1w 4k" is a prefix of "OP1w 4k v2".
+// itself is encrypted and self-describes nothing. A hit is not a verdict:
+// "OP1w 4k" is found inside "OP1w 4k v2", and "OP1w 4k" and "XM2w 4k" are the
+// same length. declaredModel() in main.cpp turns hits into one model, or none.
 bool containsWideString(const std::vector<uint8_t>& exe, const char* text);
 
 // Extract the firmware image a vendor updater actually flashes. Refuses, rather

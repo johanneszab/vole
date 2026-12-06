@@ -35,33 +35,55 @@ struct Target {
     uint16_t    bldrPid;    // the same mouse in DFU, "EGG Bootloader"
     const char* name;
     const char* key;        // what the user types for --model
-    bool        verified;   // has a full flash actually been done on this one?
+    // Has vole-fw completed a flash of this model on real hardware? If not,
+    // writing to one needs Options::untested as well (Flasher::flash). Turn
+    // it on only for a report of exactly that -- never on static evidence,
+    // however strong, since that is what an unverified entry already has.
+    bool        verified;
     // sha256 of one image known to belong to this model. NOT an allowlist --
     // a later firmware will hash differently and must still be flashable. It
     // exists to make a positive identification of the WRONG file: an image
-    // that hashes to another model's known image is refused outright.
+    // that hashes to another model's known image is refused outright. Every
+    // updater also carries its sibling model's firmware, and in three of the
+    // four it is exactly the image listed here, so this also catches the
+    // extractor picking the wrong one of the two. FIRMWARE.md section 8.
     const char* knownImageSha256;
+    // For an unverified model only: the verified model whose vendor updater
+    // this model's is a rebuild of, with nothing changed but which image it
+    // sends and the two product IDs. That is the whole case for flashing it,
+    // and `vole-fw flash` says so before it asks for --untested -- but only
+    // for the updater that was compared, the one carrying knownImageSha256.
+    const char* sameUpdaterAs;
 };
 
-// Only models that have been flashed on hardware. The XM2w pair is
-// deliberately absent. Their bootloader PIDs are no longer what is missing --
-// 0x1967 and 0x1981 are in the vendor's own accept-lists and in the mice's own
-// cmd 0x0E replies (PROTOCOL.md section 10) -- but no XM2w firmware image or
-// updater has been analysed and none has been flashed, and a device that is
-// about to be overwritten is no place to find out whether the protocol holds.
+// `verified` divides the table. The OP1w pair have been flashed by vole-fw on
+// hardware. The XM2w pair have not, and are here on static evidence alone:
+// each vendor updater is its OP1w sibling rebuilt with three constants
+// changed, so vole-fw speaks to an XM2w as the vendor's own tool does. What
+// no file can show is the mouse's side, its bootloader. FIRMWARE.md
+// section 8.
 inline constexpr Target kTargets[] = {
-    // OP1w 4k v1. Flashed end to end on hardware. [CAP]
+    // OP1w 4k v1. Flashed end to end on hardware, including the
+    // application-mode branch: reboot and flash in one invocation. [DEV]
     { 0x1972, 0x1971, "OP1w 4k",    "op1w4k",   true,
-      "ad612be22f77907162429e1053a6fad53c91bd59a7f0916c9715970e56aa2b27" },
+      "ad612be22f77907162429e1053a6fad53c91bd59a7f0916c9715970e56aa2b27",
+      nullptr },
     // OP1w 4k v2. Flashed end to end on hardware, and 0x1983 confirmed by
     // watching it enumerate rather than only by reading cmd 0x0E. [DEV]
-    //
-    // Both models' flashes entered through the RECOVERY path, with the mouse
-    // already in DFU. flash()'s application-mode branch -- reboot and flash in
-    // one invocation -- has still never run, so `verified` means "the block
-    // protocol works on this model", not "every path has been exercised".
+    // That flash entered through the RECOVERY path, with the mouse already in
+    // DFU; the application-mode branch has run on the v1 only.
     { 0x1984, 0x1983, "OP1w 4k v2", "op1w4kv2", true,
-      "92605563e19b2f933951d3766835bbc99fd0a16d6452c2abbab7632f3393ab85" },
+      "92605563e19b2f933951d3766835bbc99fd0a16d6452c2abbab7632f3393ab85",
+      nullptr },
+    // XM2w 4k. Never flashed by vole-fw. FWFILE/135 of its v1.10 updater. [BIN]
+    { 0x1968, 0x1967, "XM2w 4k",    "xm2w4k",   false,
+      "f51cb81e8243268d0fc2142eb771dbb06e248c8155682f9ab220b0e7415b71ca",
+      "OP1w 4k" },
+    // XM2w 4k v2. Never flashed by vole-fw. FWFILE/137 of its v1.07 updater,
+    // byte-identical to the 137 inside the OP1w 4k v2 updater. [BIN]
+    { 0x1982, 0x1981, "XM2w 4k v2", "xm2w4kv2", false,
+      "f383dc9bd8259cbe34c80db2e4fc58352695fadff6ae8f91a262046b9bad0188",
+      "OP1w 4k v2" },
 };
 
 // ------------------------------------------------------------ transport ---

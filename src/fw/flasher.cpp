@@ -624,6 +624,7 @@ bool Flasher::enterDfu()
     if (!found) { setError("no supported mouse found"); return false; }
     if (inBootloader) { say("the mouse is already in its bootloader"); return true; }
     opt_.target = found;
+    if (!mayChange(*found)) return false;
 
     if (!openPid(found->appPid)) return false;
     if (!reportRoutable()) {
@@ -652,6 +653,7 @@ bool Flasher::flash(const std::vector<uint8_t>& image)
 {
     const ImageCheck chk = inspectImage(image);
     if (!chk.ok) { setError(chk.why); return false; }
+    if (!mayChange(*opt_.target)) return false;
 
     bool inBootloader = false;
     const Target* found = detect(&inBootloader);
@@ -819,6 +821,20 @@ bool Flasher::flash(const std::vector<uint8_t>& image)
 }
 
 void Flasher::setError(const std::string& s) { error_ = s; }
+
+// Called before anything is sent, so a refusal leaves the mouse untouched.
+// Entering the bootloader counts as a change: on a model never flashed here,
+// the way back out of it is exactly what is unproven.
+bool Flasher::mayChange(const Target& t)
+{
+    if (opt_.dryRun || t.verified || opt_.untested) return true;
+    setError(msg("vole-fw has never flashed an %s, so changing one needs "
+                 "--untested as well as --yes. Nothing has been sent to the "
+                 "mouse. Run vole-fw flash without --yes first: that writes "
+                 "nothing, and says what has and has not been checked for "
+                 "this model", t.name));
+    return false;
+}
 
 bool Flasher::failed(const std::string& s)
 {

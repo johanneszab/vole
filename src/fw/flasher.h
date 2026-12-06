@@ -28,6 +28,11 @@ struct Options {
     bool          dryRun      = true;   // nothing is written unless this is false
     bool          factoryReset = true;  // the vendor always does; see flash()
     bool          verbose     = false;
+    // The user accepts writing to a model vole-fw has never flashed
+    // (Target::verified false). Without it flash() and enterDfu() refuse to
+    // change such a mouse; a rehearsal needs nothing. It unlocks exactly that:
+    // every identity check still runs.
+    bool          untested    = false;
 };
 
 // Drives one firmware update. One instance, one device, one flash.
@@ -105,6 +110,11 @@ private:
     bool sendBlock(size_t index, const uint8_t* data);
     bool sendComplete();
     bool sendFactoryReset();
+
+    // The gate on unverified models. Lives here, in the class that writes,
+    // rather than only in main.cpp, so that no front-end can reach such a
+    // mouse without the user's --untested.
+    bool mayChange(const Target& t);
 
     void setError(const std::string& s);
     void setErrorHid(const std::string& s);
