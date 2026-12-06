@@ -160,6 +160,7 @@ QWidget* MainWindow::buildInfoPanel()
 
     connectionLabel_ = new QLabel(tr("—"));
     batteryLabel_    = new QLabel(tr("—"));
+    voltageLabel_    = new QLabel(tr("—"));
     mouseFwLabel_    = new QLabel(tr("—"));
     dongleFwLabel_   = new QLabel(tr("—"));
     batteryLabel_->setToolTip(
@@ -167,11 +168,13 @@ QWidget* MainWindow::buildInfoPanel()
            "this shows whether it is still charging rather than a number that "
            "would be wrong. The vendor's own tool does the same."));
 
-    // There is no "Signal" row. A byte arrives next to the battery percentage
-    // and this project used to print it under that name, but nothing
-    // establishes it is one: no vendor tool reads it, and it reads the same
-    // over a cable as over the dongle, where there is no link to measure.
-    // `vole-cli info` still prints it, unlabelled, for anyone decoding it.
+    // The two bytes after the battery percentage were printed here as
+    // "Signal" once, wrongly. They are the cell voltage (kEvtMillivolts), which
+    // is why they read the same over a cable as over the dongle.
+    voltageLabel_->setToolTip(
+        tr("The battery cell voltage. It changes smoothly, where the percentage "
+           "moves in 5 % steps. Over the cable it is the charging voltage, not "
+           "a charge level."));
 
     grid->addWidget(new QLabel(tr("Connection:")),      0, 0);
     grid->addWidget(connectionLabel_,                   0, 1);
@@ -181,6 +184,8 @@ QWidget* MainWindow::buildInfoPanel()
     grid->addWidget(batteryLabel_,                      1, 1);
     grid->addWidget(new QLabel(tr("Dongle firmware:")), 1, 2);
     grid->addWidget(dongleFwLabel_,                     1, 3);
+    grid->addWidget(new QLabel(tr("Voltage:")),         2, 0);
+    grid->addWidget(voltageLabel_,                      2, 1);
 
     auto* reloadBtn = new QPushButton(tr("Reload"));
     connect(reloadBtn, &QPushButton::clicked, this, &MainWindow::reload);
@@ -855,8 +860,10 @@ MainWindow::LinkState MainWindow::refreshInfo()
         if (auto s = device_.batteryStatus()) {
             batteryLabel_->setText(s->charging ? tr("Charging")
                                                : QString("%1 %").arg(s->percent));
+            voltageLabel_->setText(QString("%1 mV").arg(s->millivolts));
         } else {
             batteryLabel_->setText(tr("—"));
+            voltageLabel_->setText(tr("—"));
         }
         return LinkState::MouseAwake;
     }
@@ -1061,6 +1068,7 @@ void MainWindow::showAsleep()
 {
     mouseFwLabel_->setText(tr("—"));
     batteryLabel_->setText(tr("—"));
+    voltageLabel_->setText(tr("—"));
     connectionLabel_->setText(tr("Asleep"));
 }
 
@@ -1074,6 +1082,7 @@ void MainWindow::pollEvents()
             const bool charging = device_.info().wired && ev->batteryPercent() < 100;
             batteryLabel_->setText(charging ? tr("Charging")
                                             : QString("%1 %").arg(ev->batteryPercent()));
+            voltageLabel_->setText(QString("%1 mV").arg(ev->millivolts()));
             connectionLabel_->setText(device_.info().wired ? tr("Wired") : tr("Wireless"));
             mouseFwLabel_->setEnabled(true);
         } else if (ev->isPollingChanged()) {

@@ -370,7 +370,7 @@ std::optional<Device::BatteryStatus> Device::batteryStatus()
         return std::nullopt;
     }
     BatteryStatus s;
-    s.undecoded1 = r.payload()[1];
+    s.millivolts = static_cast<uint16_t>(r.payload()[1] | r.payload()[2] << 8);
     uint8_t pct  = r.payload()[0];
 
     // While the cable is in, this byte is NOT a state of charge, and the

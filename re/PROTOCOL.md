@@ -11,6 +11,8 @@ configuration tool. Every claim is tagged with how it was established:
 - **[CAP]** — confirmed by USB capture (differential analysis, 44 captures)
 - **[DEV]** — confirmed against live hardware on Linux: a setting is changed
   with `vole-cli` and the 1024-byte blob diffed before and after
+- **[EXT]** — reported from hardware by someone else, on a device not tested
+  here. The raw bytes are theirs; the interpretation is this document's
 - **[UI]** — read off the vendor tool's own interface
 - **[?]** — inference, not yet confirmed
 
@@ -164,7 +166,7 @@ Not guessable from a capture; worth copying verbatim.
 | `0x70` | `A1 70 00 00` | write | — | **re-pair mouse to dongle** |
 | `0x71` | `A1 71 00 00` | write | — | "Pair Default" — present in the binary, not reachable from the UI |
 | `0x72` | `A1 72 00 00` | read | 16 B | "Get pair data" — likewise unreachable |
-| `0xB4` | `A1 B4 00 00` | read | 3 B | **battery %, an undecoded byte, target** |
+| `0xB4` | `A1 B4 00 00` | read | 3 B | **battery %, cell voltage in mV** |
 
 `0x13` is **factory reset**, not a commit — confirmed by capturing the Factory
 Reset button. **[CAP]** See §5 on persistence.
@@ -546,7 +548,7 @@ blob. `kStageColours` in `src/vole/protocol.h` does.
 
 | cmd | payload | notes |
 |---|---|---|
-| `0xB4` | `+0` battery %, `+1` undecoded **[?]**, `+2` target (`0x0F`) | `0x41` = 65 %, matching the UI exactly. Same three bytes a battery notification carries — see §4a |
+| `0xB4` | `+0` battery %, `+1..+2` cell voltage in mV, little-endian | `0x41` = 65 %, matching the UI exactly; `d3 0e` = 3795 mV at 50 % **[DEV]**. Same three bytes a battery notification carries — see §4a |
 | `0x0D` | `+0..+1` = dongle firmware | `01 01` = v1.01 |
 | `0x0E` | `+0..+1` VID, `+2..+3` **mouse PID**, `+4..+5` PID−1 **[?]**, `+6..+7` firmware | v1 `67 33 72 19 71 19 01 08`, v2 `67 33 84 19 83 19 01 07` **[DEV]** |
 
@@ -634,9 +636,9 @@ It also accepts `0xF1` as a second link-down sub-code alongside `0xF0`. **[BIN]*
 ```
 
 Byte 2 varies (`0xFF`, `0x09`, `0x0E`, `0x00`), byte 3 is always `0x00`, and
-byte 4 is `0x08` for the pairing case against `0x1B` for the power cycles —
-the position a battery event uses for the target selector. Every sighting is
-during link establishment, which is suggestive but not enough to name it.
+byte 4 is `0x08` for the pairing case against `0x1B` for the power cycles.
+Every sighting is during link establishment, which is suggestive but not
+enough to name it.
 
 **`0x31` is observed but undecoded.** An OP1w 4k v1 emitted
 `03 31 14 10 00 00 00 00` immediately after a cmd `0x14` write. **[DEV]** It
@@ -702,29 +704,43 @@ absence of evidence with evidence of absence.
 |---|---|---|
 | 1 | `B4` — same code as the battery command | `B1` |
 | 2 | battery percentage — `0x41` = 65 %, matching the UI | `0x01` up / `0xF0` down |
-| 3 | **undecoded [?]** — see below | `0x00` up / `0x0A` down |
-| 4 | `0x0F` — the mouse target selector, as in a request header | — |
+| 3 | cell voltage in mV, low byte — see below | `0x00` up / `0x0A` down |
+| 4 | cell voltage in mV, high byte | — |
 
 Bytes 2–4 of a battery event are **byte-for-byte the payload of a `0xB4`
-response**, which retrospectively decodes that response too: `+0` battery, `+1`
-undecoded, `+2` target.
+response**, which retrospectively decodes that response too: `+0` battery,
+`+1..+2` voltage.
 
-> **Byte 3 is not a signal level.** This document called it one for a long time,
-> on nothing better than its position next to the battery percentage and the
-> fact that it moves. Two observations retire that reading:
+> **Bytes 3–4 are the cell voltage in millivolts, little-endian.** This
+> document called byte 3 a signal level for a long time, then "undecoded", and
+> byte 4 the `0x0F` target selector. The last of those is what hid the answer:
+> byte 4 is not a constant.
 >
-> - **No vendor tool ever reads it.** `FUN_004050c0` — the v2 tool's cmd `0xB4`
->   helper — sends the request, sleeps, reads the reply, checks the status byte
->   and then extracts **exactly one byte**, the percentage at `+16`. No vendor
->   UI has a signal field at all. **[BIN]**
-> - **It reads the same with and without a radio link.** On one v2 minutes
->   apart: `236` on the USB cable, `232` over the dongle. A link-quality figure
->   cannot be meaningful on a cable, where there is no link. **[DEV]**
+> | Charge | Bytes 3–4 | Voltage | |
+> |---|---|---|---|
+> | 50 % | `d3 0e` | 3795 mV | wireless, OP1w 4k v2 **[DEV]** |
+> | 75 % | `78 0f` | 3960 mV | wireless, OP1w 4k v2 **[DEV]** |
+> | 100 % | `16 10` | 4118 mV | wireless, XM2w 4k v2, vole issue #1 **[EXT]** |
+> | charging | `71 0f` | 3953 mV | the 50 % cell above, on its cable **[DEV]** |
 >
-> It also does not track the battery: the same pair of readings had the
-> percentage byte at 55 and 95. What it *is* remains open. The observed range
-> has been 41–58 and 232–236 at different times, which is a wide spread for one
-> field and may mean it is not one field.
+> Byte 4 read `0x0F` in every earlier observation only because the cell
+> happened to sit between 3840 and 4095 mV each time. The decode also explains
+> what this note used to list as puzzles. The value reads the same with and
+> without a radio link (`236` cabled, `232` over the dongle, i.e. 4076 and
+> 4072 mV) because it measures the cell, not a link. Its "wide spread", 41–58
+> in some sessions and 232–236 in others, is two charge states under the same
+> high byte: 3881–3898 mV against 4072–4076 mV. And it only seemed not to
+> track the battery because the percentage beside it read 55 on the cable,
+> where the percentage is meaningless (§13).
+>
+> **No vendor tool uses it.** `FUN_004050c0` — the v2 tool's cmd `0xB4` helper
+> — extracts **exactly one byte**, the percentage at `+16`, and no vendor UI
+> displays a voltage. **[BIN]** Over the cable it is the charging voltage, so it
+> is not a charge level there either.
+>
+> The percentage moves in 5 % steps, and near a step it flickers between
+> neighbours: 50, 45, 50 on three consecutive reads at 3796, 3793 and 3796 mV.
+> **[DEV]** The voltage is the steadier of the two readings.
 
 Timing confirms the link event is the deep-sleep timer firing. With deep sleep
 set to 3 minutes, link-down arrived 181.8 s after the last mouse input in three
@@ -862,10 +878,12 @@ section and is the part most likely to cause flaky behaviour if skipped.
 
 None of these block a working tool.
 
-1. Byte `+1` of a `0xB4` response, and byte 3 of a battery event — **not** the
-   signal level this document used to call it (§4a). No vendor tool reads it,
-   and it is the same cabled as wireless. Observed 41–58 and 232–236 in
-   different sessions; even the range is not established.
+1. ~~Byte `+1` of a `0xB4` response, and byte 3 of a battery event~~ —
+   **resolved.** With the byte after it, the cell voltage in mV, little-endian
+   (§4a). The byte after it had been taken for a constant target selector,
+   which is what kept this open. First read as a voltage in vole issue #1, from
+   an XM2w at 100 % where that byte was `0x10` **[EXT]**; confirmed here at
+   50 %, where it is `0x0E`. **[DEV]**
 2. The `0x0A` reason byte in a link-down event — constant across every captured
    cycle, so possibly a fixed "sleep timeout" code.
 3. cmd `0x14` `+0` — always `0x00`, the last undecoded byte in the sensor block.

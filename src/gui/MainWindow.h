@@ -74,6 +74,7 @@ private:
     // info
     QLabel* connectionLabel_ = nullptr;
     QLabel* batteryLabel_    = nullptr;
+    QLabel* voltageLabel_    = nullptr;
     QLabel* mouseFwLabel_    = nullptr;
     QLabel* dongleFwLabel_   = nullptr;
     QLabel* statusLabel_     = nullptr;

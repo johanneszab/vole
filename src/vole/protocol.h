@@ -328,19 +328,23 @@ inline constexpr uint8_t kLinkDownAlt = 0xF1;
 // Offsets within a notification.
 inline constexpr size_t kEvtCode    = 1;
 inline constexpr size_t kEvtBattery = 2;
-// This project called byte 3 "signal level" for a long time. It is NOT
-// established to be one, and two observations say it is not link quality:
+// Bytes 3-4 of a battery event are the cell voltage in millivolts,
+// little-endian -- as are payload +1..+2 of a cmd 0xB4 response, which carries
+// the same three bytes. This project long called byte 3 "signal level", then
+// "undecoded", and byte 4 "the 0x0F target selector". None of that was right:
 //
-//  - The vendor's own cmd 0xB4 helper extracts exactly ONE payload byte, the
-//    percentage, and never looks at this one. No vendor UI displays it. [BIN]
-//  - It reads essentially the same over a cable as over the dongle -- 236 and
-//    232 on the same v2 minutes apart -- and over a cable there is no radio
-//    link to have a quality. [DEV]
+//  - Byte 4 is not a constant. It read 0x0F only because every reading taken
+//    fell between 3840 and 4095 mV -- at 75 % the pair read 0x78 0x0F, which
+//    is 3960 mV. At 50 % it reads 0x0E: 0x0ED3 = 3795 mV. [DEV] A third
+//    party's XM2w 4k v2 at 100 % read 0x1016 = 4118 mV (vole issue #1). [EXT]
+//  - It read the same over a cable as over the dongle -- 236 and 232 in the
+//    low byte -- because it measures the cell, not a link. Over a cable that
+//    is the charging voltage, not a state of charge.
+//  - No vendor tool uses it. The cmd 0xB4 helper extracts only the
+//    percentage, and no vendor UI displays a voltage. [BIN]
 //
-// Left exposed because it plainly carries *something*, but never labelled.
-// PROTOCOL.md section 8.
-inline constexpr size_t kEvtUndecoded1 = 3;
-inline constexpr size_t kEvtTarget  = 4;
+// PROTOCOL.md section 4a.
+inline constexpr size_t kEvtMillivolts = 3;
 inline constexpr size_t kEvtLink    = 2;
 inline constexpr size_t kEvtReason  = 3;
 

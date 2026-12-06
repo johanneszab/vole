@@ -56,7 +56,7 @@ Everything the vendor tool exposes, firmware updates included:
   and the SPDT GX Safe / GX Speed modes on the left and right buttons
 - **Buttons** — remap to mouse buttons, wheel, media keys, CPI cycle, a fixed
   CPI value, or nothing; left-handed mode
-- **Device** — battery level, mouse and dongle firmware, live sleep/wake
+- **Device** — battery level and cell voltage, mouse and dongle firmware, live sleep/wake
   state, re-pair, factory reset
 - **Firmware updates** — `vole-fw` flashes the vendor's own updater executable,
   so no Windows is needed. See below.

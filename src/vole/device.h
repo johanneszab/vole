@@ -56,9 +56,12 @@ struct Notification {
     }
     uint8_t pollingModeByte() const { return raw[kEvtBattery]; }   // byte 2
 
-    // Battery events.
-    uint8_t batteryPercent() const { return raw[kEvtBattery]; }
-    uint8_t undecoded1() const     { return raw[kEvtUndecoded1]; }
+    // Battery events: the percentage, then the cell voltage.
+    uint8_t  batteryPercent() const { return raw[kEvtBattery]; }
+    uint16_t millivolts() const {
+        return static_cast<uint16_t>(raw[kEvtMillivolts] |
+                                     raw[kEvtMillivolts + 1] << 8);
+    }
 
     // Link-state events. Link-down is the deep-sleep timeout firing. The v1
     // tool accepts 0xF1 as a second down code; no capture shows it. [BIN]
@@ -127,7 +130,7 @@ public:
     bool probe();
 
     // Cmd 0xB4 answers with the same three bytes a battery notification
-    // carries: percentage, an undecoded byte, target.
+    // carries: the percentage, then the cell voltage in millivolts.
     struct BatteryStatus {
         // Only meaningful when `charging` is false. While the cable is in, the
         // device does not report a usable state of charge -- see device.cpp.
@@ -135,9 +138,12 @@ public:
         // Cable in and not yet full. The vendor shows "Charging" and no number
         // in this state, and so should any caller.
         bool    charging = false;
-        // Payload +1. Carries something; what, is not established. Do not
-        // present it as signal strength. See kEvtUndecoded1 in protocol.h.
-        uint8_t undecoded1 = 0;
+        // Payload +1..+2, little-endian. Valid on both connections, but over
+        // the cable it is the charging voltage and says nothing about the
+        // charge level. Wireless, it is the steadier of the two readings: the
+        // percentage moves in 5 % steps and flickers between neighbours near
+        // a step, the voltage by a few mV. See kEvtMillivolts in protocol.h.
+        uint16_t millivolts = 0;
     };
     std::optional<BatteryStatus> batteryStatus();
     std::optional<int>           batteryPercent();

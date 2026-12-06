@@ -193,12 +193,10 @@ void cmdInfo(Device& dev)
             } else {
                 std::cout << "Battery     : " << static_cast<int>(s->percent) << " %\n";
             }
-            // Deliberately unlabelled. This used to say "Signal", which was
-            // never established and is contradicted by the byte reading the
-            // same with and without a radio link. Kept visible because it is
-            // the only place anyone decoding it can see it.
-            std::cout << "Undecoded   : " << static_cast<int>(s->undecoded1)
-                      << "  (payload +1, meaning unknown — PROTOCOL.md §8)\n";
+            // Shown on both connections. Over the cable it is the charging
+            // voltage -- which is why the line above refuses to print a level
+            // there, and this one never pretends to be one.
+            std::cout << "Voltage     : " << s->millivolts << " mV\n";
         } else {
             std::cout << "Battery     : unavailable\n";
         }
@@ -219,7 +217,7 @@ void cmdListen(Device& dev)
             std::cout << ev->toHex() << "   ";
             if (ev->isBattery()) {
                 std::cout << "battery " << static_cast<int>(ev->batteryPercent())
-                          << " %, +1=" << static_cast<int>(ev->undecoded1());
+                          << " %, " << ev->millivolts() << " mV";
             } else if (ev->isPollingChanged()) {
                 std::cout << "polling rate changed on the mouse: "
                           << pollingLabel(ev->pollingModeByte());
